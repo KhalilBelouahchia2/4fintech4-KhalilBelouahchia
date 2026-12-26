@@ -1,15 +1,26 @@
 pipeline {
     agent any
+
+    parameters {
+        booleanParam(
+            name: 'PUSH_DOCKERHUB',
+            defaultValue: false,
+            description: 'Cocher uniquement si tu veux pousser vers Docker Hub (désactivé par défaut pour éviter les blocages réseau)'
+        )
+    }
+
     tools {
         jdk 'JAVA_HOME'
         maven 'M2_HOME'
     }
+
     stages {
         stage('Checkout') {
             steps {
                 git branch: 'main', url: 'https://github.com/KhalilBelouahchia2/4fintech4-KhalilBelouahchia.git'
             }
         }
+
         stage('Build Maven') {
             steps {
                 dir('backend') {
@@ -17,6 +28,7 @@ pipeline {
                 }
             }
         }
+
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube') {
@@ -26,6 +38,7 @@ pipeline {
                 }
             }
         }
+
         stage('Docker Build & Deploy') {
             environment {
                 COMPOSE_HTTP_TIMEOUT = '300'
@@ -36,7 +49,14 @@ pipeline {
                 sh 'docker-compose -p projet-pipeline up -d --build'
             }
         }
+
         stage('Push to Docker Hub') {
+            when {
+                expression { params.PUSH_DOCKERHUB }
+            }
+            options {
+                timeout(time: 4, unit: 'MINUTES')
+            }
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'dockerhub-creds',
@@ -51,10 +71,34 @@ pipeline {
                 }
             }
         }
+
+        stage('Deploy to k3s') {
+            steps {
+                sh '''
+                    set -e
+                    IMAGE_SRC="khalilbelouahchia_4fintech4_appgestiondesprojets:latest"
+                    IMAGE_K3S="docker.io/khalilbelouahchia/khalilbelouahchia_4fintech4_appgestiondesprojets:latest"
+                    TAR_FILE="/tmp/app_jenkins_${BUILD_NUMBER}.tar"
+
+                    docker tag "$IMAGE_SRC" "$IMAGE_K3S"
+                    sudo docker save "$IMAGE_K3S" -o "$TAR_FILE"
+                    sudo k3s ctr images import "$TAR_FILE"
+                    sudo rm -f "$TAR_FILE"
+
+                    kubectl apply -f k8s/mysql-deployment.yaml
+                    kubectl apply -f k8s/app-deployment.yaml
+                    kubectl rollout restart deployment/app-gestion-projets
+                    kubectl rollout status deployment/app-gestion-projets --timeout=360s
+                    curl -sf http://127.0.0.1:30085/actuator/health > /dev/null
+                '''
+            }
+        }
     }
+
     post {
         always {
             sh 'docker logout || true'
+            sh 'sudo rm -f /tmp/app_jenkins_*.tar || true'
         }
     }
 }
