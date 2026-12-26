@@ -32,5 +32,25 @@ pipeline {
                 sh 'docker-compose up -d --build'
             }
         }
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-creds',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker tag khalilbelouahchia_4fintech4_appgestiondesprojets:latest "$DOCKER_USER/khalilbelouahchia_4fintech4_appgestiondesprojets:latest"
+                        docker push "$DOCKER_USER/khalilbelouahchia_4fintech4_appgestiondesprojets:latest"
+                    '''
+                }
+            }
+        }
+    }
+    post {
+        always {
+            sh 'docker logout || true'
+        }
     }
 }
