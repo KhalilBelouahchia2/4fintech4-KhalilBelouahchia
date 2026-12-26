@@ -27,6 +27,10 @@ pipeline {
             }
         }
         stage('Docker Build & Deploy') {
+            environment {
+                COMPOSE_HTTP_TIMEOUT = '300'
+                DOCKER_CLIENT_TIMEOUT = '300'
+            }
             steps {
                 sh 'docker-compose -p projet-pipeline down || true'
                 sh 'docker-compose -p projet-pipeline up -d --build'
