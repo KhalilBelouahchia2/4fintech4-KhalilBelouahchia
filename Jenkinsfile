@@ -73,6 +73,9 @@ pipeline {
         }
 
         stage('Deploy to k3s') {
+            environment {
+                KUBECONFIG = '/var/lib/jenkins/.kube/config'
+            }
             steps {
                 sh '''
                     set -e
