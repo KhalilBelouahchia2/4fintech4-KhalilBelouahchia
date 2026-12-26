@@ -92,7 +92,18 @@ pipeline {
                     kubectl apply -f k8s/app-deployment.yaml
                     kubectl rollout restart deployment/app-gestion-projets
                     kubectl rollout status deployment/app-gestion-projets --timeout=360s
-                    curl -sf http://127.0.0.1:30085/actuator/health > /dev/null
+
+                    for i in $(seq 1 12); do
+                        CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:30085/actuator/health || true)
+                        echo "Healthcheck tentative $i: HTTP $CODE"
+                        if [ "$CODE" = "200" ]; then
+                            break
+                        fi
+                        if [ "$i" -eq 12 ]; then
+                            exit 1
+                        fi
+                        sleep 5
+                    done
                 '''
             }
         }
