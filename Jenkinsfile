@@ -95,7 +95,41 @@ pipeline {
 
                     for i in $(seq 1 12); do
                         CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:30085/actuator/health || true)
-                        echo "Healthcheck tentative $i: HTTP $CODE"
+                        echo "Backend healthcheck tentative $i: HTTP $CODE"
+                        if [ "$CODE" = "200" ]; then
+                            break
+                        fi
+                        if [ "$i" -eq 12 ]; then
+                            exit 1
+                        fi
+                        sleep 5
+                    done
+                '''
+            }
+        }
+
+        stage('Build & Deploy Angular k3s') {
+            environment {
+                KUBECONFIG = '/var/lib/jenkins/.kube/config'
+            }
+            steps {
+                sh '''
+                    set -e
+                    FRONT_IMG="docker.io/khalilbelouahchia/angular-frontend:latest"
+                    TAR_FILE="/tmp/front_jenkins_${BUILD_NUMBER}.tar"
+
+                    docker build -t "$FRONT_IMG" frontend
+                    sudo docker save "$FRONT_IMG" -o "$TAR_FILE"
+                    sudo k3s ctr images import "$TAR_FILE"
+                    sudo rm -f "$TAR_FILE"
+
+                    kubectl apply -f k8s/frontend-deployment.yaml
+                    kubectl rollout restart deployment/angular-frontend
+                    kubectl rollout status deployment/angular-frontend --timeout=360s
+
+                    for i in $(seq 1 12); do
+                        CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:30086 || true)
+                        echo "Frontend healthcheck tentative $i: HTTP $CODE"
                         if [ "$CODE" = "200" ]; then
                             break
                         fi
@@ -112,7 +146,7 @@ pipeline {
     post {
         always {
             sh 'docker logout || true'
-            sh 'sudo rm -f /tmp/app_jenkins_*.tar || true'
+            sh 'sudo rm -f /tmp/app_jenkins_*.tar /tmp/front_jenkins_*.tar || true'
         }
     }
 }
