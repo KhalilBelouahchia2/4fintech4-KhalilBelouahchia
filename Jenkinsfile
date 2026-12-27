@@ -81,12 +81,9 @@ pipeline {
                     set -e
                     IMAGE_SRC="khalilbelouahchia_4fintech4_appgestiondesprojets:latest"
                     IMAGE_K3S="docker.io/khalilbelouahchia/khalilbelouahchia_4fintech4_appgestiondesprojets:latest"
-                    TAR_FILE="/tmp/app_jenkins_${BUILD_NUMBER}.tar"
 
                     docker tag "$IMAGE_SRC" "$IMAGE_K3S"
-                    sudo docker save "$IMAGE_K3S" -o "$TAR_FILE"
-                    sudo k3s ctr images import "$TAR_FILE"
-                    rm -f "$TAR_FILE"
+                    sudo docker save "$IMAGE_K3S" | sudo k3s ctr images import -
 
                     kubectl apply -f k8s/mysql-deployment.yaml
                     kubectl apply -f k8s/app-deployment.yaml
@@ -116,12 +113,9 @@ pipeline {
                 sh '''
                     set -e
                     FRONT_IMG="docker.io/khalilbelouahchia/angular-frontend:latest"
-                    TAR_FILE="/tmp/front_jenkins_${BUILD_NUMBER}.tar"
 
                     docker build -t "$FRONT_IMG" frontend
-                    sudo docker save "$FRONT_IMG" -o "$TAR_FILE"
-                    sudo k3s ctr images import "$TAR_FILE"
-                    rm -f "$TAR_FILE"
+                    sudo docker save "$FRONT_IMG" | sudo k3s ctr images import -
 
                     kubectl apply -f k8s/frontend-deployment.yaml
                     kubectl rollout restart deployment/angular-frontend
@@ -146,7 +140,6 @@ pipeline {
     post {
         always {
             sh 'docker logout || true'
-            sh 'rm -f /tmp/app_jenkins_*.tar /tmp/front_jenkins_*.tar || true'
         }
     }
 }
